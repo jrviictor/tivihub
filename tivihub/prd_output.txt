@@ -1,0 +1,581 @@
+﻿0: TiviHub
+1: Product Requirements Document
+2: v3.3 FINAL COMPLETO ÔÇö Mayo 2025
+3: Sin lagunas ┬À 27 tablas BD ┬À Seguridad ┬À Anti-abuso ┬À UI Responsive ┬À Chat con sidebar modal ┬À Documento cerrado
+4: Confidencial ÔÇö TiviHub ┬® 2025
+6: 1. Resumen Ejecutivo
+7: TiviHub es una plataforma SaaS CRM para resellers de servicios IPTV que operan con paneles xui.one y Xtream UI. Los resellers conectan sus propios servidores mediante su API de reseller. TiviHub NO es
+8: Caracter├¡sticas: CRM multi-servidor, m├│dulo financiero con proyecciones, agente IA aut├│nomo por enlace p├║blico, m├®todos de instalaci├│n por dispositivo, sistema anti-abuso (caza-demos y faltas de respe
+9: Ver documento separado TiviHub ÔÇö Guia de Despliegue para instrucciones del VPS, Cloudflare, Dokploy y Supabase.
+10: 2. Stack Tecnologico
+12: 3. Seguridad por Capas
+13: 3.1 Capa 1 ÔÇö Infraestructura del VPS
+14: Cloudflare gratuito como proxy: absorbe DDoS, oculta IP real, SSL/TLS automatico, WAF basico
+15: UFW: solo puertos 80, 443 y SSH abiertos
+16: Fail2ban: bloquea IPs con multiples intentos fallidos automaticamente
+17: SSH con autenticacion por clave publica ÔÇö login con contrasena desactivado
+18: 3.2 Capa 2 ÔÇö Base de Datos (Supabase)
+19: Row Level Security (RLS) activado en TODAS las tablas sin excepcion
+20: Politica base: reseller autenticado solo puede leer/escribir sus propios rows (reseller_id = auth.uid())
+21: Credenciales de servidores encriptadas con AES-256-GCM antes de guardarse en la BD
+22: Clave maestra de encriptacion en Supabase Vault ÔÇö nunca en el codigo ni en .env
+23: Supabase Vault almacena: API keys de DeepSeek, Anthropic, Telegram Bot Token
+24: service_role key de Supabase solo se usa en el servidor ÔÇö nunca en el cliente
+25: 3.3 Capa 3 ÔÇö Aplicacion (Next.js)
+26: Variables sensibles en .env.local del VPS ÔÇö nunca hardcodeadas, nunca en el cliente
+27: JWT de Supabase Auth validado en CADA API Route del servidor
+28: Headers de seguridad HTTP en next.config.js: CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy
+29: Sanitizacion y validacion de inputs en todos los endpoints
+30: Credenciales de servidores IPTV nunca salen del servidor ÔÇö el proxy las usa internamente
+31: 3.4 Capa 4 ÔÇö Webhook de Telegram
+32: URL con path aleatorio de 32 chars: /api/telegram/webhook/[TOKEN_32_CHARS]
+33: Verificacion de firma X-Telegram-Bot-Api-Secret-Token en cada request
+34: Si la firma no coincide: respuesta 403 + log del intento
+35: 3.5 Capa 5 ÔÇö Logs de Auditoria (append-only)
+36: audit_logs: solo INSERT en la aplicacion ÔÇö nunca UPDATE ni DELETE
+37: El SA puede eliminar logs, pero esa eliminacion se registra en audit_log_deletions (tabla inmutable)
+38: audit_log_deletions: sin politica RLS de DELETE ni UPDATE ÔÇö ni el SA puede borrar esos registros
+39: 3.6 Capa 6 ÔÇö Rate Limiting y Anti-abuso
+40: Chat publico: 3 mensajes/minuto por sesion ÔÇö 250 caracteres maximo por mensaje
+41: Las respuestas hardcodeadas del sistema (advertencias, bloqueos) NO cuentan para el rate limiting
+42: Rate limiting de IP en el endpoint del chat: umbral configurable desde SA
+43: DDoS: absorbido por Cloudflare antes de llegar al servidor
+44: 3.7 Capa 7 ÔÇö No indexacion de chats publicos
+45: Todas las rutas /c/[slug] tienen meta robots: noindex, nofollow en el HTML
+46: Header X-Robots-Tag: noindex en la respuesta HTTP del servidor para /c/[slug]
+47: Objetivo: los enlaces de chat de los resellers sean lo mas privados posible y no aparezcan en buscadores
+48: 4. Esquema Completo de Base de Datos (27 tablas)
+49: Crear migrations en /supabase/migrations/ en el orden listado. Despues habilitar RLS y crear politicas.
+50: 4.1 Tabla: resellers
+52: 4.2 Tabla: servers
+54: Logo URL: se muestra rectangular con bordes redondeados en la modal de Info del chat. Si no hay logo, se muestra solo el nombre del servidor. Descripcion: maximo 300 caracteres de texto plano.
+55: 4.3 Tabla: plans
+57: 4.4 Tabla: plan_periods
+59: 4.5 Tabla: plan_payment_requests
+61: 4.6 Tabla: credit_purchases
+63: 4.7 Tabla: tickets (crear antes que transactions)
+65: 4.8 Tabla: transactions
+67: 4.9 Tabla: extended_line_data
+69: 4.10 Tabla: line_history
+71: 4.11 Tabla: chat_sessions
+73: 4.12 Tabla: chat_messages
+75: 4.13 Tabla: blacklist
+77: 4.14 Tabla: chat_abuse_logs (caza-demos y faltas de respeto)
+79: Una sola tabla para ambos sistemas. El campo tipo distingue entre caza_demo y falta_respeto. Filtrable por tipo desde /blacklist.
+80: 4.15 Tabla: notifications
+82: Cada notificacion tiene su propio boton X para eliminarla individualmente. Tambien hay un boton Limpiar todas con dialog de advertencia de que la accion es irreversible.
+83: 4.16 Tabla: audit_logs
+85: 4.17 Tabla: audit_log_deletions (inmutable)
+87: 4.18 Tabla: referrals
+89: 4.19 Tabla: landing_config
+91: 4.20 Tabla: payment_methods
+93: 4.21 Tabla: spam_keywords
+95: Las categorias insultos_es, insultos_en e insultos_pt se usan para el sistema de faltas de respeto ÔÇö deteccion sin tokens, en el backend. Ver seccion 14 para la lista completa de keywords.
+96: 4.22 Tabla: installation_categories
+98: 4.23 Tabla: installation_subcategories
+100: 4.24 Tabla: installation_tutorials
+102: 4.25 Tabla: blacklist (ya definida en 4.13)
+103: Ver tabla 4.13 ÔÇö la blacklist unifica bloqueos manuales y automaticos con el campo motivo_tipo.
+104: 4.26 Tabla: plan_payment_requests (ya definida en 4.5)
+105: Ver tabla 4.5.
+106: Orden de migrations (respetar foreign keys)
+107: 1. resellers  2. plans  3. plan_periods  4. servers  5. plan_payment_requests
+108: 6. credit_purchases  7. tickets  8. transactions  9. extended_line_data  10. line_history
+109: 11. chat_sessions  12. chat_messages  13. blacklist  14. chat_abuse_logs  15. notifications
+110: 16. audit_logs  17. audit_log_deletions  18. referrals  19. landing_config  20. payment_methods
+111: 21. spam_keywords  22. installation_categories  23. installation_subcategories  24. installation_tutorials
+112: 5. Design System
+113: 5.1 Temas visuales ÔÇö OLED Puro (Camino B) es el DEFAULT
+115: Guardado en resellers.tema en Supabase ÔÇö NO localStorage
+116: data-theme en <html> ÔÇö sin recarga de pagina
+117: SA NO puede forzar tema global
+118: El chat publico /c/[slug] hereda el tema que el reseller tiene activo en su cuenta
+119: El tema OLED Puro (Camino B) es el nuevo default para todas las cuentas nuevas. Camino C ya no es el default.
+120: 5.2 Estilo de tablas (estilo Atheros adaptado)
+121: Pills de estado redondeadas con glow de color (activa=verde, trial=ambar, vencida=rojo)
+122: Tabs de filtro tipo pills con efecto glow ÔÇö SIN subrayado ÔÇö cada tab tiene su color de resplandor
+123: Progress bar de conexiones activas en columna de lineas: verde (<50%), ambar (50-75%), rojo (>75%), rojo glow (100%)
+124: Checkboxes con acento dorado en tema Camino B
+125: Hover en filas con tinte dorado sutil en Camino B, azul en Camino C
+126: Plan chips con colores diferenciados: Free=gris, Pro=azul, Business=dorado, Enterprise=verde
+127: 5.3 Topbar (limpio ÔÇö sin menus redundantes)
+128: Contenido: Logo + badge SA (si aplica) ÔÇö campana de notificaciones con badge numerico rojo ÔÇö icono settings ÔÇö avatar + nombre + menu dots
+129: Sin menus de navegacion en el topbar ÔÇö la navegacion vive exclusivamente en el sidebar
+130: Campana: dropdown en desktop, sheet desde abajo en mobile
+131: 5.4 Sidebar del panel (reseller y admin)
+132: Desktop: visible por defecto, colapsable con boton de colapso ÔÇö el usuario puede ocultarlo si desea
+133: Mobile/tablet: oculto por defecto, se muestra al pulsar icono menu sandwich (hamburger) ÔÇö overlay sobre el contenido
+134: El estado colapsado/expandido se guarda en localStorage del dispositivo
+135: 5.5 Login / Register
+136: Fondo: campo de estrellas animado CSS (gradiente #060d1f a #02040a)
+137: Borde del card: arcoiris giratorio (conic-gradient, 4s lineal infinita)
+138: Campo opcional Nombre de Marca ÔÇö tambien editable en /settings
+139: 5.6 Landing page publica
+140: Fuentes: Syne 800 (display), Space Grotesk (body), JetBrains Mono (datos)
+141: Efectos: grain animado, orbs de luz en hero, ticker horizontal infinito, scroll reveal
+142: Site builder: visible solo con SA logueado ÔÇö textos en tabla landing_config de Supabase
+143: 5.7 Responsive ÔÇö TODAS las pantallas
+144: Breakpoints: mobile (375px), tablet (768px), laptop (1024px), desktop (1440px)
+145: Todas las secciones del panel y del chat publico son completamente responsive
+146: En mobile: sidebar oculto con menu sandwich, notificaciones como sheet, tablas como cards o scroll horizontal
+147: Chat publico /c/[slug]: prioridad maxima de diseno en mobile ÔÇö es la interfaz mas usada por clientes finales
+148: 6. Autenticacion, Roles y Referidos
+149: 6.1 Registro
+150: Campos obligatorios: email + telefono (selector pais + bandera + codigo auto) + contrasena + CAPTCHA
+151: Campo opcional: Nombre de Marca ÔÇö tambien configurable en /settings
+152: Verificacion obligatoria por email antes de acceder al dashboard
+153: Idioma: detectado del navegador ÔÇö selector siempre visible en topbar de toda la app y en el chat publico
+154: 6.2 Recuperacion de contrasena
+155: Por email: enlace de reset estandar
+156: Por Telegram: si tiene telegram_chat_id vinculado ÔÇö bot envia codigo de un solo uso
+157: 6.3 Roles
+159: 6.4 Impersonacion (Super Admin)
+160: Banner permanente al impersonar. Acciones en audit_logs como SA actuando como [reseller]
+161: 6.5 Referidos
+162: Enlace unico: /register?ref=[slug] del reseller
+163: Bonificacion: 12 meses, solo cuando el referido paga plan Pro o superior
+164: 7. Gestion de Servidores (/connect)
+165: 7.1 Vista principal
+166: Grid de tarjetas: nombre, tipo, estado, creditos actuales, color diferenciador
+167: Boton + Agregar servidor que abre modal con el formulario de conexion
+168: Indicador de limite segun plan
+169: 7.2 Modal: agregar / editar servidor
+170: Campos basicos: nombre personalizado, URL/host, puerto (opcional), usuario API reseller, contrasena
+171: Campos de identidad del servicio (nuevos): Logo URL (campo de texto para URL externa), Descripcion (textarea, maximo 300 caracteres)
+172: Selector de color diferenciador
+173: Boton Verificar conexion ÔÇö detecta automaticamente si es xui.one o Xtream UI
+174: El logo se muestra rectangular con bordes redondeados en la preview del modal y en la modal de Info del chat
+175: Si no hay logo: la modal de Info del chat muestra el nombre del servidor (no iniciales)
+176: 7.3 Advertencias
+177: Servidor desconectado: notificacion critica + Telegram + agente IA apagado automaticamente
+178: Modal de eliminacion: advertencia de perdida de datos + opcion descarga + confirmacion escribiendo nombre del servidor
+179: Lines indirectas (owner != reseller): excluir TOTALMENTE de tabla, metricas, finanzas, proyecciones, cronjobs ÔÇö absolutamente todo
+180: 8. CRM ÔÇö Dashboard y Lineas
+181: 8.1 Dashboard ÔÇö Bento Grid
+182: Filtrable: vista global o por servidor especifico
+183: Metricas: creditos disponibles, lineas activas directas, expiradas, conexiones en vivo, utilidad neta, vencimientos 48h
+184: Cuotas del plan: barras de progreso tokens IA + msgs Telegram
+185: Widget financiero: ingresos brutos, gasto creditos, utilidad neta
+186: Analytics agente IA: conversaciones hoy, trials dados, pagos confirmados, tasa de conversion ÔÇö filtrable por fuente
+187: Banner no bloqueante: movimientos externos detectados sin registrar
+188: Todas las metricas excluyen lines indirectas (owner diferente al reseller).
+189: 8.2 Tabla de lineas (/lines)
+190: Solo lineas directas. Columnas: servidor (con color), usuario, nombre cliente, estado, conexiones (progress bar), bouquet, vencimiento, ultima IP, acciones
+191: Columna conexiones activas: progress bar verde (<50%), ambar (50-75%), rojo (>75%), rojo glow (100%)
+192: Copiado rapido fijo: Usuario: [u] Contrasena: [p]
+193: Botones: WhatsApp (wa.me/ ÔÇö sin costo), CRUD completo, historial de cambios, exportacion CSV/Excel
+194: 9. Modulo de Finanzas
+195: 9.1 Metricas en tiempo real
+196: Filtrables por servidor o globales, por periodo. Incluyen ventas de creditos.
+197: Ingresos brutos, gasto creditos, utilidad neta, margen %
+198: 9.2 Costo promedio ponderado
+199: Formula: ((creditos_actuales x costo_actual) + (nuevos x nuevo_costo)) / (creditos_actuales + nuevos)
+200: Snapshot en transactions.costo_creditos al registrar ÔÇö el historico no cambia
+201: 9.3 Proyecciones
+202: Requiere: precios de packages + costo unitario. Si falta: bloque Falta informacion.
+203: Solo lineas directas del mes actual. Asume renovacion con el mismo ultimo package.
+204: Aviso: Estimacion basada en renovaciones esperadas ÔÇö puede variar
+205: 9.4 Deteccion de movimientos externos
+206: Banner no bloqueante. Modal Opcion A: lista individual ÔÇö reseller marca cuales excluir.
+207: 10. Panel de Entrenamiento IA (/ai-training)
+209: Backup: ultimas 5 versiones en servers.agente_config_backups ÔÇö restaurable desde esta seccion
+210: 11. Modulo de Metodos de Instalacion (/installation-methods)
+211: 11.1 Categorias base
+213: 11.2 Reglas del editor de tutoriales
+214: Primer tutorial en una cat/subcat se marca automaticamente como predeterminado
+215: Toolbar simplificado: solo Negritas, Cursiva, Subrayado y selector de color
+216: Checkbox predeterminado: si ya existe uno, modal de confirmacion para reemplazar
+217: Checkbox generico: se copia a otros servidores donde esa cat/subcat NO tenga un tutorial con el mismo titulo ÔÇö solo al crear
+218: Una vez propagado, cada copia es independiente ÔÇö editar en A no afecta a B
+219: Generico + predeterminado: llega como predeterminado en destino SALVO que ya exista uno
+220: Drag & drop para reordenar ÔÇö el predeterminado siempre en posicion 0
+221: 11.3 Vista en el chat publico
+222: Categorias y subcategorias SIN tutoriales: ocultas completamente
+223: Modal nivel 1: categorias, nivel 2: subcategorias, nivel 3: lista de tutoriales, nivel 4: contenido
+224: En nivel 4: boton No funciono ÔÇö Ver otro metodo regresa al nivel 3 sin involucrar a la IA
+225: Breadcrumb con boton Volver en cada nivel
+226: 11.4 Integracion con el agente IA
+227: La IA NUNCA carga todos los tutoriales de golpe ÔÇö solo un tutorial a la vez
+228: Paso 1: detecta intencion de instalacion. Paso 2: carga solo nombres de categorias disponibles.
+229: Paso 3-4: pregunta por dispositivo y subcategoria. Paso 5: carga SOLO el tutorial predeterminado.
+230: Si no funcion├│: ofrece el siguiente tutorial. Si no hay instrucciones: Disculpa, no tenemos instrucciones para ese dispositivo.
+231: 12. Agente IA ÔÇö Chat Publico /c/[slug]
+232: 12.1 Layout del chat publico
+233: El chat publico tiene dos zonas: un sidebar izquierdo de iconos y el area del chat a la derecha.
+234: Sidebar izquierdo (solo iconos)
+235: Logo / iniciales del servidor (arriba, en un cuadro redondeado)
+236: Boton Info (icono i) ÔÇö abre modal de informacion del servicio ÔÇö glow dorado
+237: Boton Precios (icono $) ÔÇö abre modal de planes y creditos con 2 pestanas ÔÇö glow azul
+238: Boton Formas de pago (icono tarjeta) ÔÇö abre modal de metodos de pago ÔÇö glow verde
+239: Boton Instalacion (icono floppy) ÔÇö abre modal de metodos de instalacion con navegacion ÔÇö glow morado
+240: Abajo: codigo de seguimiento #ID de la sesion
+241: Tooltip al hacer hover sobre cada boton (solo desktop)
+242: Modales de informacion (mismo patron en los 4 botones)
+243: Fondo con blur (backdrop-filter) al abrir cualquier modal
+244: Animacion suave de entrada (scale + translateY con cubic-bezier)
+245: Solo un modal abierto a la vez ÔÇö al abrir otro se cierra el anterior
+246: Cerrar: boton X del modal, ESC, o clic en el fondo blur
+247: Boton activo del sidebar se ilumina con glow de su color mientras el modal esta abierto
+248: Modal Info del servicio
+249: Logo rectangular con bordes redondeados (URL configurada en /connect)
+250: Si no hay logo: se muestra el nombre del servidor (no iniciales)
+251: Nombre del servicio, descripcion (max 300 chars)
+252: Stats tomados de la API del servidor: canales Live TV, peliculas (VOD), series
+253: Modal Planes y precios
+254: 2 pestanas con glow diferenciado: Planes (dorado) y Creditos (azul)
+255: Lista de planes con nombre, duracion, precio y moneda configurados por el reseller en /ai-training
+256: Modal Formas de pago
+257: Lista de metodos configurados por el reseller en /ai-training
+258: Boton Copiar para los detalles (CLABE, referencia, etc)
+259: Boton Abrir para links externos (PayPal, MercadoPago, etc)
+260: Modal Metodos de instalacion
+261: Navegacion por niveles con breadcrumb (categorias, subcategorias, tutoriales, contenido)
+262: Solo se muestran categorias/subcategorias donde el reseller tenga tutoriales ÔÇö las demas estan ocultas
+263: No funciono ÔåÆ Ver otro metodo: regresa al nivel de lista de tutoriales (sin IA)
+264: Topbar del chat
+265: Avatar del agente + nombre del agente + nombre del servicio
+266: Indicador de estado: En linea (verde pulsante)
+267: Boton Continuar en otro dispositivo ÔÇö el cliente ingresa su codigo de seguimiento
+268: Codigo de seguimiento #ID visible
+269: Comportamiento responsive del sidebar del chat
+270: Desktop: sidebar visible fijo a la izquierda
+271: Mobile/tablet: los 4 botones se convierten en un menu flotante en la zona bottom de la pantalla
+272: 12.2 Tema del chat
+273: El chat hereda el tema activo del reseller (resellers.tema)
+274: Si el reseller usa Camino B (negro puro), el chat es negro puro
+275: El selector de idioma esta visible en el chat publico (topbar o zona inferior)
+276: 12.3 Plan Free ÔÇö Demo simulado (CERO tokens)
+277: Sin llamadas a la IA ÔÇö script pregrabado en el frontend (servers.demo_script)
+278: Banner: MODO DEMO ÔÇö Simulacion. Activa un plan para tu agente IA real
+279: Los 4 botones del sidebar son visibles pero el modal de Instalacion muestra: Disponible cuando el agente este activo
+280: 12.4 Nombre del agente ÔÇö tres capas
+282: 12.5 Anti-spam y rate limiting
+283: Maximo 250 caracteres ÔÇö bloqueado en el input antes de enviar
+284: Delay 15s: primeros 5s Leido por [agente], segundos 5-15 [agente] esta escribiendo...
+285: Rate limit: 3 mensajes/minuto ÔÇö las respuestas del sistema NO cuentan para este limite
+286: Deteccion off-topic/spam: clasificador keywords en el backend ÔÇö CERO tokens
+287: Rate limiting de IP (anti-DDoS): umbral configurable desde SA
+288: 12.6 Aislamiento de conversaciones
+289: session_token UUID en cookie ÔÇö conversaciones completamente aisladas
+290: Codigo de seguimiento visible en topbar: #a3f9
+291: Boton Continuar en otro dispositivo en el topbar del chat
+292: 12.7 Usuarios en blacklist ÔÇö agente NO cargado
+293: Al cargar /c/[slug]: el backend verifica si el cliente esta en chat_abuse_logs (bloqueado=true) o en blacklist
+294: Si esta bloqueado: el agente IA NO se inicializa ÔÇö cero tokens ÔÇö modal de bloqueo encima de la pagina
+295: Si el cliente elimina la modal con DevTools y accede al chat: el agente no responde nada ÔÇö silencio total
+296: La deteccion de bloqueo se hace en el servidor, no en el cliente ÔÇö no se puede bypassear desde el navegador
+298: 13. Sistema Anti Caza-Demos
+299: Disponible en planes de pago (Pro, Business, Enterprise). Solo aplica a trials generados por el agente IA.
+300: 13.1 Logica del contador
+301: Tracking por: IP + fingerprint (FingerprintJS) + navegador (user agent) ÔÇö por reseller (todos sus servidores)
+302: El contador sube en el momento que el cliente PIDE un trial ÔÇö antes de generarlo
+303: Maximo 2 trials por usuario por reseller (en todos sus servidores)
+304: El contador no tiene expiracion ÔÇö es permanente hasta que el reseller lo levante o el cliente pague
+305: 13.2 Flujo completo
+306: Contador 0/2: cliente pide trial ÔÇö si no hay trial activo valido, genera trial y sube a 1/2
+307: Contador 1/2: cliente pide otro trial ÔÇö si el trial anterior aun tiene tiempo (no ha vencido), NO genera nuevo y muestra las credenciales del trial activo. Si el trial ya vencio, genera uno nuevo y su
+308: Contador 2/2: cliente pide otro trial ÔÇö NO genera trial. Mensaje hardcodeado (cero tokens): Lamentamos decirte que no te podemos seguir dando mas pruebas gratuitas. No es la primera ni segunda vez que
+309: Si el cliente insiste en pedir mas tras recibir el mensaje 2/2, advertencia adicional: Si insistes en solicitar mas demos a traves de este enlace, corres el riesgo de ser bloqueado y puesto en lista n
+310: Si aun insiste: sesion cerrada. Al regresar: modal de bloqueo de caza-demos.
+311: 13.3 Comportamiento al llegar al limite
+313: 13.4 Notificacion al reseller
+314: Cuando un usuario es bloqueado por caza-demos: notificacion importante en la campana del panel
+315: Contenido: El sistema bloqueo a un usuario por solicitar 3 demos sin pagar en [nombre del servidor]
+316: 13.5 Gestion en /blacklist
+317: Los bloqueados por caza-demos aparecen en la misma tabla /blacklist con motivo_tipo = caza_demo
+318: Filtrable por: caza_demo, falta_respeto, manual
+319: El reseller puede desbloquear manualmente cualquier entrada ÔÇö boton Perdonar / Desbloquear
+320: 14. Sistema Anti Faltas de Respeto
+321: Disponible en planes de pago. Deteccion sin tokens ÔÇö clasificador de keywords en el backend.
+322: 14.1 Keywords de insultos (sembrar en spam_keywords)
+323: Espanol (categoria: insultos_es)
+324: idiota, imbecil, estupido, tonto, maldito, pendejo, cabron, mentiroso, fraude, estafa, ladron, inutil, incompetente, asco, basura, maldicion, verga, puta, chinga, ojete, pinche, mamada, culero, wey (e
+325: Ingles (categoria: insultos_en)
+326: idiot, stupid, moron, scam, fraud, liar, thief, useless, trash, garbage, dumb, fool, cheat, rip-off, worthless, asshole, bastard, jerk, scammer, bullshit, crap, damn, hell (en contexto ofensivo), shut
+327: Portugues (categoria: insultos_pt)
+328: idiota, estupido, mentiroso, fraude, golpe, inutil, lixo, burro, ladrao, enganador, babaca, otario, merda, porra, viado (ofensivo), desgra├ºado, filha da puta, canalha, arrombado, safado
+329: Estas keywords son editables desde /admin/settings por el SA. Puede agregar, editar o desactivar sin borrar.
+330: 14.2 Flujo del contador
+331: Tracking por: IP + fingerprint + user agent ÔÇö por reseller (todos sus servidores)
+332: El clasificador de keywords detecta el insulto ÔÇö SIN llamar a la IA ÔÇö CERO tokens
+333: La respuesta de advertencia es hardcodeada ÔÇö NO la genera la IA ÔÇö CERO tokens
+334: Respuestas del sistema NO cuentan para el rate limiting de 3 mensajes/minuto
+335: Contador 0: primera deteccion de insulto ÔåÆ advertencia hardcodeada: Por favor, no me insulte ni me reclame porque si continua con esa actitud cerrare la sesion.
+336: Si vuelve a insultar en la misma sesion ÔåÆ sesion cerrada, aviso en chat: Se ha cerrado la sesion por continuas faltas de respeto ÔåÆ sube a 1/3
+337: Contador 1/3: regresa, vuelve a insultar ÔåÆ misma advertencia ÔåÆ si reincide ÔåÆ sesion cerrada ÔåÆ sube a 2/3
+338: Contador 2/3: regresa, vuelve a insultar ÔåÆ misma advertencia ÔåÆ si reincide ÔåÆ sesion cerrada ÔåÆ sube a 3/3
+339: Contador 3/3: BLOQUEADO ÔÇö modal al entrar. Si logra bypassear con DevTools: agente no responde nada.
+340: 14.3 Notificacion al reseller
+341: Cuando un usuario es bloqueado por faltas de respeto: notificacion importante en la campana del panel
+342: 14.4 Gestion en /blacklist
+343: Los bloqueados por faltas de respeto aparecen con motivo_tipo = falta_respeto
+344: Bloqueo permanente ÔÇö no se resetea con el tiempo
+345: El reseller puede desbloquear manualmente si quiere perdonar al usuario
+346: Aplica a TODOS los servidores del mismo reseller
+347: 15. Blacklist ÔÇö Gestion Unificada (/blacklist)
+348: Tabla unica con todas las entradas: manuales + caza_demo + falta_respeto
+349: Columnas: tipo de tracking (ip/fingerprint/whatsapp), valor, motivo (manual/caza_demo/falta_respeto), fecha, acciones
+350: Filtros: por motivo_tipo, por servidor de origen, por fecha
+351: Acciones por fila: Ver detalles, Desbloquear / Perdonar
+352: El desbloqueo levanta el campo bloqueado en chat_abuse_logs y/o elimina la entrada en blacklist
+353: 16. Notificaciones UI
+354: 16.1 Comportamiento general
+355: Campana en topbar con badge numerico rojo
+356: Desktop: dropdown bajo la campana. Mobile: sheet desde abajo.
+357: Cada notificacion individual tiene su propio boton X para eliminarla
+358: Boton Limpiar todas con dialog de advertencia: Al limpiar las notificaciones se borraran todas las existentes y no habra manera de recuperarlas. Confirmar / Cancelar
+359: Criticas: no desactivables ÔÇö desaparecen cuando el estado se resuelve
+360: Informativas: desactivables desde /settings
+361: /notifications: historial completo de 7 dias maximo ÔÇö paginado
+362: Resumen diario del agente IA: a las 00:00 de la timezone del reseller ÔÇö chats contestados, trials ofrecidos, tokens usados, ventas cerradas
+363: 16.2 Notificaciones del reseller
+365: 16.3 Notificaciones del Super Admin
+367: 17. Agente IA ÔÇö Flujos Adicionales
+368: 17.1 Activacion de cortesia por SA
+369: Con creditos del reseller: registra en transactions con origen=cortesia_admin, es_cortesia_admin=false ÔÇö SI en finanzas del reseller
+370: Con creditos propios del SA: es_cortesia_admin=true ÔÇö NO en finanzas del reseller
+371: Bot (sin IA, sin tokens) envia credenciales + mensaje fijo con enlace al chat del SA
+372: 17.2 Toma de control
+373: Reseller: solo en chats con comprobante pendiente ÔÇö boton en /conversations
+374: +24h sin actividad del reseller en control: escala automaticamente al SA
+375: 18. Bot Telegram ÔÇö Comandos
+377: Webhook: /api/telegram/webhook/[TOKEN_32_CHARS] + verificacion firma
+378: Anti-ambiguedad: sin ID ÔåÆ bot lista disponibles
+379: 19. Planes de Suscripcion
+381: Sistemas anti-abuso (caza-demos y faltas de respeto): disponibles en planes Pro, Business y Enterprise
+382: Top-ups: mismo flujo de comprobante ÔÇö tokens (+500K), msgs TG (+200), bundle
+383: Prorrateo upgrade: precio_diario x dias_restantes. Saldo a favor en downgrade: credito en proxima factura.
+384: Vencimiento: aviso 15 dias (anual) / 7 dias (mensual). Baja automatica a Free sin gracia.
+385: 20. Panel Super Admin ÔÇö Capacidades Exclusivas
+386: Supervisar todos los resellers, impersonar, cambiar planes, agregar tokens/msgs
+387: Bloquear/banear, levantar advertencias, resetear contadores
+388: Logs globales: lectura + eliminacion (registrada en audit_log_deletions)
+389: Config LLM sin redesplegar. Gestionar planes, periodos, metodos de pago.
+390: Gestionar keywords de spam, insultos y off-topic (agregar, editar, activar, desactivar)
+391: Gestionar categorias y subcategorias de Metodos de Instalacion
+392: Site builder de landing page
+393: Personalizar script del demo simulado del plan Free
+394: Tickets de escalacion con toma de control y cortesia
+395: Chat de soporte en vivo con resellers
+396: 21. Rutas del Sistema
+397: 21.1 Rutas del reseller
+399: 21.2 Rutas del Super Admin
+401: 21.3 API Routes
+403: 22. Fases de Desarrollo
+405: TiviHub ÔÇö PRD v3.3 FINAL COMPLETO   |   Mayo 2025   |   Confidencial   |   27 tablas BD ┬À Anti-abuso ┬À UI Responsive ┬À Chat sidebar modal ┬À Documento cerrado
+406: 7b. Servidores ÔÇö Detalles Adicionales
+407: 7.4 Modal de advertencia al eliminar servidor
+408: Al eliminar perder├ís: historial de lineas, transacciones, metricas, configuracion del agente IA y logs. Esta accion no se puede deshacer.
+409: Boton opcional Descargar datos antes de eliminar - genera CSV con toda la info
+410: Confirmacion: el reseller debe escribir el nombre del servidor para confirmar
+411: 7.5 Servidor desconectado
+412: Si credenciales o URL cambian y TiviHub no puede conectar: estado desconectado
+413: Notificacion critica en panel + Telegram al reseller
+414: El agente IA de ese servidor se apaga automaticamente hasta reconexion
+415: Instrucciones claras de reconexion en /connect
+416: 7.6 Servidor caido (API no responde)
+417: La IA informa al cliente: No puedo conectarme con el servicio [nombre]. Puede que este fuera de linea. Contacta con tu proveedor
+418: El chat sigue abierto pero sin capacidad de verificar credenciales ni crear trials
+419: 7.7 Lines indirectas - REGLA CRITICA
+420: En xui.one y Xtream UI, al listar lineas aparecen lines directas (owner = reseller) e indirectas (owner = subreseller). Las lines indirectas deben excluirse TOTALMENTE de TiviHub.
+421: Excluir de: tabla de lineas, metricas, finanzas, proyecciones, notificaciones - absolutamente todo
+422: El filtro se aplica en el proxy al consumir la API del servidor
+423: Las lines indirectas no generan ganancias directas al reseller. Es como si no existieran en TiviHub.
+424: 7.8 Zona horaria
+425: Fechas en tablas de lineas/usuarios: zona horaria del servidor respectivo (de la API del panel)
+426: Fechas en transacciones, finanzas, logs del CRM: zona horaria global del reseller (configurable en /settings)
+427: 9b. Finanzas - Casos Especiales y Multimoneda
+428: 9.5 Casos especiales soportados
+429: Compras de creditos
+430: Normal: 100 creditos por $3,000 MXN
+431: Mayoreo: descuento por volumen (ej: 500 creditos por $12,500 MXN)
+432: Promo con bonus: pago 100 creditos, recibio 120 (bonus = 20)
+433: Oferta: precio reducido en el mismo paquete
+434: Ventas / Transacciones
+435: Venta normal de package configurado
+436: Venta manual fuera de package (ej: 7 conexiones / 2 creditos)
+437: Promo paga 3 lleva 4: 4 meses activados, 3 cobrados
+438: Precio negociado: package oficial a $200 pero cobrado a $150
+439: Registro automatico desde chat_ia al confirmar pago
+440: Venta de creditos a subreseller (tipo = venta_creditos)
+441: 9.6 Multimoneda
+442: Soporte para todas las monedas de America Latina, Norteamerica y Euro
+443: Tipo de cambio en tiempo real via ExchangeRate-API - cache cada hora
+444: Zona horaria financiera configurable en /settings
+445: Exportacion a CSV/Excel disponible
+446: Un reseller puede comprar creditos en USD y cobrar en MXN simultaneamente
+447: 12b. Agente IA - Flujos Completos del Chat
+448: 12.5 Identificacion del cliente al iniciar
+449: Modal inicial: Ya eres cliente? con opciones SI / NO
+450: Si SI: selecciona servidor (si hay varios), ingresa usuario y password, verifica en tiempo real contra la API del servidor
+451: 3 intentos fallidos: redirige a wa.me/ del reseller para soporte
+452: Si NO: chat inicia en limpio como cliente nuevo
+453: 12.6 Aislamiento de conversaciones - CRITICO
+454: Cada visitante recibe session_token UUID guardado en cookie - conversaciones completamente aisladas
+455: La IA recibe UNICAMENTE el historial de ESA conversacion
+456: 1,000 clientes simultaneos = 1,000 conversaciones completamente aisladas
+457: Si el cliente recarga la pagina: recupera la misma sesion via cookie
+458: Codigo de seguimiento visible en topbar del chat (ej: #a3f9)
+459: Boton Continuar en otro dispositivo en el topbar - el cliente ingresa su codigo
+460: 12.7 Retencion de conversaciones
+462: 12.8 Horario de comprobacion de pagos
+463: El reseller configura dias y horas desde /ai-training
+464: Fuera de horario: IA informa, acepta el comprobante, advierte que la activacion puede no ser inmediata
+465: 12.9 Flujo de comprobantes
+466: Cliente sube imagen: Claude Haiku 3.5 analiza con vision - extrae monto, fecha, referencia, banco
+467: Compara monto con plan solicitado: coincide / difiere / ilegible
+468: Bot Telegram notifica al reseller con datos + imagen + codigo #ID
+469: CONFIRMAR #ID activa linea via API, registra transaccion, entrega credenciales al cliente
+470: Credenciales: Pago recibido. Usuario: [u] / Contrasena: [p] / Que disfrute su servicio!
+471: RECHAZAR #ID [motivo]: motivo visible al cliente EN el chat + en logs
+472: Bot nunca procesa confirmaciones ambiguas - lista disponibles si hay multiples sin ID
+473: Confirmacion desde panel web: bot notifica Pago #ID confirmado en el panel
+474: 12.10 Toma de control del chat
+475: Reseller: solo en chats con comprobante pendiente - boton en /conversations
+476: SA: cualquier chat escalado o desde el ticket vinculado
+477: Al tomar control: aviso al cliente con el nombre configurado (ver seccion 12.4)
+478: Reseller devuelve control con boton Devolver control a la IA
+479: +24h sin actividad del reseller en control: escala automaticamente al SA
+480: 12.11 Notificacion cuando cliente retoma conversacion
+481: Solo aplica cuando hay comprobante pendiente sin confirmar
+482: Notificacion simultanea: campana en panel + bot Telegram al reseller
+483: Telegram incluye codigo #ID para CONFIRMAR o RECHAZAR directamente sin abrir el panel
+484: 12.12 Blacklist de clientes (bloqueo manual)
+485: El reseller puede bloquear clientes manualmente por: IP, fingerprint (FingerprintJS), y/o numero de WhatsApp
+486: Gestion en /blacklist - aparece con motivo_tipo = manual
+487: 12.13 Restricciones geograficas y multimoneda en el chat
+488: Paises permitidos configurados en /ai-training - deteccion de pais del cliente por IP
+489: Cliente de pais no permitido: la IA informa que el servicio no esta disponible en su region
+490: Precios por moneda y pais - conversion automatica con tipo de cambio real
+491: Moneda alternativa internacional configurable (ej: USD para clientes fuera de MX)
+492: 12.14 Anti-abuso de trials - reglas de base
+493: CAPTCHA al iniciar el chat publico
+494: Auto-borrado de trials: 2h tras expiracion por defecto - configurable en /settings del reseller (1h, 2h, 6h, 12h, 24h)
+495: Cuando no se puede crear trial (creditos insuficientes): IA informa al cliente + da wa.me/ del reseller
+496: El sistema anti caza-demos (contador 0/2) es el mecanismo principal de proteccion contra abuso de trials. Ver seccion 13 para el flujo completo.
+497: 15. Notificaciones Automaticas Telegram
+498: Cronjob global diario - hora configurable desde SA
+499: Solo lineas directas de cada reseller (owner = reseller)
+500: Detecta vencimientos segun dias configurados por reseller (1-4 dias) en /ai-training
+501: Requiere: telegram_id en extended_line_data + cuota de mensajes disponible del reseller
+502: Sin telegram_id: no se envia, no se descuenta cuota
+503: Mensaje incluye enlace al chat del agente del servidor correspondiente
+504: Boton WhatsApp manual en tabla 48h: abre wa.me/ prellenado - no descuenta cuota Telegram
+505: 16. Sistema de Tickets de Escalacion
+506: 16.1 Formulario del cliente
+507: Nombre completo (obligatorio)
+508: Descripcion del problema (obligatorio)
+509: WhatsApp con selector de pais + bandera + codigo automatico (obligatorio)
+510: Telegram (opcional)
+511: Comprobante adjunto (obligatorio)
+512: CAPTCHA (obligatorio)
+513: El codigo #ID de la conversacion se vincula automaticamente si existe
+514: 16.2 Acciones del SA
+515: Ver conversacion completa vinculada al codigo #ID
+516: Contactar al cliente via WhatsApp (wa.me/) o Telegram
+517: Activar/extender desde API del reseller - packages disponibles en dropdown via API
+518: Tomar control del chat directamente desde el ticket
+519: Activar de cortesia (ver seccion 17), cerrar ticket, limpiar tickets (individual o masivo)
+520: 16.3 Sanciones automaticas por acumulacion de tickets
+522: SA puede levantar advertencias, resetear contadores, banear manualmente con mensaje personalizable
+523: Reseller NO es notificado cuando un cliente abre ticket en su contra
+524: Todos los parametros configurables desde el SA
+525: 17b. Activacion de Cortesia por Super Admin
+526: Cuando un cliente pago pero el reseller no confirmo (inactividad o baneo), el SA puede activar de dos formas:
+527: 17b.1 Usando creditos del reseller
+528: SA selecciona la linea y el package desde el ticket
+529: Se consume 1 credito del servidor del reseller
+530: Se registra: origen = cortesia_admin, es_cortesia_admin = false, ticket_id vinculado
+531: El comprobante del ticket queda como confirmado
+532: Se incluye en las finanzas del reseller
+533: 17b.2 Usando creditos propios del SA (cortesia real)
+534: El SA activa desde su propio servidor
+535: Se registra: es_cortesia_admin = true, origen = cortesia_admin
+536: NO se incluye en las finanzas del reseller
+537: Bot (sin IA, sin tokens) envia: credenciales + mensaje fijo con enlace al chat del SA
+538: Mensaje fijo: Para tus proximas renovaciones contactame en: [enlace]. El Vendedor original no pudo confirmar tu pago. Como administrador de TiviHub te active un plan de cortesia.
+539: 18b. Activacion Manual de Planes SaaS
+540: 18b.1 Flujo completo
+541: Reseller elige plan + periodo en /settings/billing
+542: Ve metodos de pago configurados por SA filtrados por pais del reseller
+543: Paga externamente y sube comprobante - genera ID tipo PLAN-a3f9
+544: Bot Telegram notifica al SA: nombre/email, plan, monto, metodo, comprobante, ID
+545: SA responde: ACTIVAR PLAN #ID o RECHAZAR PLAN #ID
+546: SA tambien puede activar/rechazar desde /admin/billing
+547: Al activar: reseller recibe notificacion con nuevas cuotas y fecha de renovacion
+548: 18b.2 Metodos de pago configurables
+550: 18b.3 Vencimiento y renovacion
+551: Plan anual (12 meses): aviso 15 dias antes del vencimiento
+552: Plan mensual: aviso 7 dias antes del vencimiento
+553: Avisos via: notificacion en panel + Telegram al reseller
+554: Al vencer sin renovar: baja automatica a plan Free (sin periodo de gracia)
+555: 18b.4 Prorrateo de upgrade a mitad del ciclo
+556: Precio diario = precio_plan / dias_del_periodo (365 para anual, 30 para mensual)
+557: Credito disponible = precio_diario_plan_actual x dias_restantes
+558: Cobro = max(0, precio_diario_nuevo x dias_restantes - credito)
+559: Saldo a favor en downgrade: se aplica como credito en la proxima factura - nunca reembolso en efectivo
+560: El upgrade mantiene la misma fecha de renovacion del plan original
+561: 18b.5 Planes configurables desde SA
+562: SA puede crear nuevos planes desde la UI sin tocar codigo
+563: Cada plan puede tener multiples periodos (1, 3, 6, 12 meses) con descuento progresivo
+564: La cuota de tokens se resetea mensualmente sin importar el periodo contratado
+565: Al borrar plan con resellers activos: modal de migracion masiva - plan se marca como legacy
+566: 23. Sistema de Soporte
+567: Chat en vivo entre reseller y SA - texto e imagenes
+568: Bot de opciones multiples como primer filtro - opcion Hablar con el administrador para escalar
+569: Estado del admin: en linea / ausente / desconectado - detectado automaticamente
+570: SA puede limpiar imagenes y texto del chat manualmente
+571: 24. Onboarding del Reseller
+572: Solo al registrarse por primera vez - pasos: conectar servidor, configurar agente, personalizar slug, compartir enlace
+573: El paso personalizar slug solo aplica en planes Premium - en Free se omite
+574: Completamente opcional - boton Saltarse el tutorial siempre visible
+575: Relanzable desde /settings
+576: NO aparece al agregar servidores adicionales
+577: 25. Internacionalizacion
+578: Idiomas base: ES, EN, PT - extensible desde SA sin tocar codigo
+579: Idioma inicial: detectado del navegador
+580: Selector de idioma siempre visible en topbar de toda la app Y en el chat publico /c/[slug]
+581: El agente IA detecta el idioma del cliente y responde en consecuencia
+582: TiviHub - PRD v3.3 COMPLETO FUSIONADO   |   Mayo 2025   |   Confidencial   |   24 tablas BD - Anti-abuso - Responsive - Chat sidebar modal - Sin lagunas - Documento cerrado
+583: ---
+584: ANEXO A ÔÇö Actualizaciones v3.4 (Mayo 2026)
+585: A.1 Nuevas Reglas Cr├¡ticas
+586: Se agregaron 3 reglas cr├¡ticas al proyecto:
+15. Pre-filter de IA antes del LLM ÔÇö clasificador de keywords off-topic, cero tokens.
+16. Human-in-the-loop para ventas sin API ÔÇö la IA notifica al reseller
+587: A.2 Arquitectura: Patr├│n Adaptador
+588: TiviHub ahora usa una capa de abstracci├│n para comunicarse con paneles IPTV.
+
+Interfaz com├║n (IPTVPanelAdapter):
+- userInfo(), packages()
+- createLine(), editLine(), getLine(), getLines(), deleteLine(
+589: A.3 Human-in-the-Loop (HITL) ÔÇö Ventas sin API
+590: Cuando la API del panel no est├í disponible, la IA opera con flujo HITL:
+
+1. Cliente solicita plan/demo/renovaci├│n
+2. IA registra la solicitud con ID ├║nico (#VEN-XXXX)
+3. IA notifica al reseller v├¡a Te
+591: A.4 Pre-filter de IA (0 tokens)
+592: Antes de llamar al LLM, un clasificador de keywords decide si el mensaje es relevante:
+
+- Si NO contiene keywords IPTV (linea, plan, precio, demo, instalaci├│n, etc.) ÔåÆ respuesta hardcodeada
+- Si conti
+593: A.5 Panel de Entrenamiento IA ÔÇö Nueva Estructura
+594: El panel /ai-training ahora tiene:
+
+Prompt Base: hardcodeado, solo editable por SuperAdmin. Define el comportamiento y restricciones de la IA.
+
+Precios por Moneda: La moneda es el selector PADRE. Cada
+595: A.6 Categor├¡as de Instalaci├│n ÔÇö Actualizaci├│n
+596: Las categor├¡as base de installation_methods ahora son 6:
+
+1. Android (dot #a855f7) ÔÇö Android TV, Google TV, TV BOX, Amazon Firestick, Mi Box/Stick, Celular/Tablet
+2. Roku (dot #9ca3af) ÔÇö Roku TV, Roku
+597: A.7 Flujo de Contexto de IA por Mensaje
+598: System Prompt (~500 tokens fijos por sesi├│n):
+Ôö£ÔöÇÔöÇ Prompt base IPTV (hardcodeado, solo SuperAdmin)
+Ôö£ÔöÇÔöÇ Datos del reseller (solo n├║meros por moneda, ~100 tokens)
+Ôö£ÔöÇÔöÇ FAQ del reseller (texto libre, ~200 
+599: A.8 Variables de Entorno ÔÇö Nuevas
+600: Se agreg├│:
+IPTV_ADAPTER=mock  # Default adapter (mock|xtream_masters|xtream_ui|xui_one)
